@@ -70,7 +70,10 @@ public class ScopeResolver {
             // If not a Community or Collection, try as an Item
             .or(() -> uuidOptional.flatMap(uuid -> resolveWithIndexedObject(context, uuid, itemService)))
             .orElseGet(() -> {
-                log.warn("Cannot find any valid scope object related to this scope {}", scope);
+                // A request without a scope is normal, so only warn when a scope was given
+                if (StringUtils.isNotBlank(scope)) {
+                    log.warn("Cannot find any valid scope object related to this scope {}", scope);
+                }
                 return null;
             });
     }
