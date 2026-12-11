@@ -17,9 +17,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.dspace.app.rest.test.AbstractControllerIntegrationTest;
 import org.dspace.builder.CollectionBuilder;
 import org.dspace.builder.CommunityBuilder;
+import org.dspace.builder.GroupBuilder;
 import org.dspace.builder.ItemBuilder;
 import org.dspace.content.Collection;
 import org.dspace.content.Item;
+import org.dspace.eperson.Group;
 import org.dspace.handle.factory.HandleServiceFactory;
 import org.dspace.handle.service.HandleService;
 import org.dspace.identifier.DOI;
@@ -89,6 +91,46 @@ public class IdentifierRestRepositoryIT extends AbstractControllerIntegrationTes
                 .andExpect(status().isFound())
                 // We expect a Location header to redirect to the item's page
                 .andExpect(header().string("Location", itemLocation));
+    }
+
+    @Test
+    public void testIdentifierOfItemNotReadable() throws Exception {
+        //We turn off the authorization system in order to create the structure as defined below
+        context.turnOffAuthorisationSystem();
+
+        parentCommunity = CommunityBuilder.createCommunity(context)
+                .withName("Parent Community")
+                .build();
+        Collection owningCollection = CollectionBuilder.createCollection(context, parentCommunity)
+                .withName("Owning Collection")
+                .build();
+        Group restrictedGroup = GroupBuilder.createGroup(context)
+                .withName("Restricted Group")
+                .build();
+        // An item that only members of the restricted group may read
+        Item item = ItemBuilder.createItem(context, owningCollection)
+                .withTitle("Restricted item")
+                .withReaderGroup(restrictedGroup)
+                .build();
+
+        context.restoreAuthSystemState();
+
+        String handle = item.getHandle();
+
+        // An anonymous user is asked to log in, rather than getting a server error
+        getClient().perform(get("/api/pid/find?id={handle}", handle))
+                .andExpect(status().isUnauthorized());
+
+        // A user who is logged in but not in the group is refused
+        String token = getAuthToken(eperson.getEmail(), password);
+        getClient(token).perform(get("/api/pid/find?id={handle}", handle))
+                .andExpect(status().isForbidden());
+
+        // An administrator is redirected to the item
+        String adminToken = getAuthToken(admin.getEmail(), password);
+        getClient(adminToken).perform(get("/api/pid/find?id={handle}", handle))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", REST_SERVER_URL + "core/items/" + item.getID()));
     }
 
     @Test

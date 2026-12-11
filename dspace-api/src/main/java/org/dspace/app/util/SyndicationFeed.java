@@ -201,11 +201,24 @@ public class SyndicationFeed {
                     podcastFeed = true;
                 }
                 objectURL = resolveURL(request, comm);
+            } else if (dso instanceof IndexableItem) {
+                Item scopeItem = ((IndexableItem) dso).getIndexedObject();
+                defaultTitle = scopeItem.getName();
+                // An item has no short description; the "no description" message is used
+                defaultDescriptionField = null;
+                objectURL = resolveURL(request, scopeItem);
             }
 
             if (logo != null) {
                 logoURL = urlOfBitstream(request, logo);
             }
+        }
+        // RSS requires a channel title and link, so never leave them empty
+        if (StringUtils.isBlank(defaultTitle)) {
+            defaultTitle = configurationService.getProperty("dspace.name");
+        }
+        if (objectURL == null) {
+            objectURL = resolveURL(request, null);
         }
         feed.setTitle(labels.containsKey(MSG_FEED_TITLE) ?
                           localize(labels, MSG_FEED_TITLE) : defaultTitle);
