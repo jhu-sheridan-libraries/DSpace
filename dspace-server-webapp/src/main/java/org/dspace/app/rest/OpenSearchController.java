@@ -78,8 +78,6 @@ public class OpenSearchController {
     @Autowired
     private DiscoveryConfigurationService searchConfigurationService;
 
-    private Context context;
-
     @Autowired
     private ScopeResolver scopeResolver;
 
@@ -102,7 +100,7 @@ public class OpenSearchController {
                        @RequestParam(name = "scope", required = false) String dsoObject,
                        @RequestParam(name = "configuration", required = false) String configuration,
                        List<SearchFilter> searchFilters) throws IOException, ServletException {
-        context = ContextUtil.obtainContext(request);
+        Context context = ContextUtil.obtainContext(request);
 
         if (openSearchService == null) {
             openSearchService = UtilServiceFactory.getInstance().getOpenSearchService();
@@ -132,9 +130,11 @@ public class OpenSearchController {
             if (!openSearchService.getFormats().contains(format)) {
                 // Since we are returning error response as HTML, escape any HTML in "format" param
                 String err = "Format " + Utils.addEntities(format) + " is not supported.";
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 response.setContentType("text/html");
                 response.setContentLength(err.length());
                 response.getWriter().write(err);
+                return;
             }
 
             // then the rest - we are processing the query

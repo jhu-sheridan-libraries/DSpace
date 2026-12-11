@@ -290,6 +290,44 @@ public class OpenSearchControllerIT extends AbstractControllerIntegrationTest {
     }
 
     @Test
+    public void rssScopeItemTest() throws Exception {
+        // Tests that an RSS feed can be built when the "scope" UUID is an Item.
+        // RSS requires a channel title, which must then come from the Item.
+        context.turnOffAuthorisationSystem();
+        parentCommunity = CommunityBuilder.createCommunity(context)
+                                          .withName("Parent Community")
+                                          .build();
+        Collection collection1 = CollectionBuilder.createCollection(context, parentCommunity).withName("Collection 1")
+                                           .build();
+
+        Item publicItem1 = ItemBuilder.createItem(context, collection1)
+                                           .withTitle("Boars at Yellowstone")
+                                           .withIssueDate("2017-10-17")
+                                           .withAuthor("Ballini, Andreas").withAuthor("Moriarti, Susan")
+                                           .build();
+        context.restoreAuthSystemState();
+
+        getClient().perform(get("/opensearch/search")
+                   .param("format", "rss")
+                   .param("scope", publicItem1.getID().toString())
+                   .param("query", "*"))
+                   .andExpect(status().isOk())
+                   .andExpect(content().contentType("application/rss+xml;charset=UTF-8"))
+                   .andExpect(xpath("rss/channel/title").string("Boars at Yellowstone"))
+                   .andExpect(xpath("rss/channel/description").string("No Description"));
+    }
+
+    @Test
+    public void unsupportedFormatTest() throws Exception {
+        // Tests that an unsupported "format" is rejected, and that no search is run
+        getClient().perform(get("/opensearch/search")
+                                .param("query", "cats")
+                                .param("format", "unsupported"))
+                   .andExpect(status().isBadRequest())
+                   .andExpect(content().string("Format unsupported is not supported."));
+    }
+
+    @Test
     public void scopeNotCommunityOrCollectionUUIDTest() throws Exception {
         // Tests that a OpenSearch response with 1 result (equivalent to an
         // unscoped request) is returned if the "scope" UUID is a
