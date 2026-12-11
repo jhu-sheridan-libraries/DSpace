@@ -403,12 +403,13 @@ public class SolrLoggerServiceImpl implements SolrLoggerService, InitializingBea
                 try {
                     CityResponse location = locationService.city(ipAddress);
                     String countryCode = location.getCountry().getIsoCode();
-                    double latitude = location.getLocation().getLatitude();
-                    double longitude = location.getLocation().getLongitude();
+                    // GeoIP has no coordinates for some addresses
+                    Double latitude = location.getLocation().getLatitude();
+                    Double longitude = location.getLocation().getLongitude();
                     if (!(
                             "--".equals(countryCode)
-                            && latitude == -180
-                            && longitude == -180)
+                            && latitude != null && latitude == -180
+                            && longitude != null && longitude == -180)
                     ) {
                         try {
                             doc1.addField("continent", LocationUtils
@@ -418,8 +419,10 @@ public class SolrLoggerServiceImpl implements SolrLoggerService, InitializingBea
                         }
                         doc1.addField("countryCode", countryCode);
                         doc1.addField("city", location.getCity().getName());
-                        doc1.addField("latitude", latitude);
-                        doc1.addField("longitude", longitude);
+                        if (latitude != null && longitude != null) {
+                            doc1.addField("latitude", latitude);
+                            doc1.addField("longitude", longitude);
+                        }
                     }
                 } catch (IOException e) {
                     log.warn("GeoIP lookup failed.", e);
@@ -495,12 +498,13 @@ public class SolrLoggerServiceImpl implements SolrLoggerService, InitializingBea
             try {
                 CityResponse location = locationService.city(ipAddress);
                 String countryCode = location.getCountry().getIsoCode();
-                double latitude = location.getLocation().getLatitude();
-                double longitude = location.getLocation().getLongitude();
+                // GeoIP has no coordinates for some addresses
+                Double latitude = location.getLocation().getLatitude();
+                Double longitude = location.getLocation().getLongitude();
                 if (!(
                         "--".equals(countryCode)
-                                && latitude == -180
-                                && longitude == -180)
+                                && latitude != null && latitude == -180
+                                && longitude != null && longitude == -180)
                 ) {
                     try {
                         doc1.addField("continent", LocationUtils
@@ -511,8 +515,10 @@ public class SolrLoggerServiceImpl implements SolrLoggerService, InitializingBea
                     }
                     doc1.addField("countryCode", countryCode);
                     doc1.addField("city", location.getCity().getName());
-                    doc1.addField("latitude", latitude);
-                    doc1.addField("longitude", longitude);
+                    if (latitude != null && longitude != null) {
+                        doc1.addField("latitude", latitude);
+                        doc1.addField("longitude", longitude);
+                    }
                 }
             } catch (IOException e) {
                 log.warn("GeoIP lookup failed.", e);

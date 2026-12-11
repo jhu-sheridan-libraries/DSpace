@@ -9,18 +9,38 @@ package org.dspace.statistics;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.Writer;
+import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
+import com.maxmind.geoip2.DatabaseReader;
+import com.maxmind.geoip2.model.CityResponse;
+import com.maxmind.geoip2.record.City;
+import com.maxmind.geoip2.record.Continent;
+import com.maxmind.geoip2.record.Country;
+import com.maxmind.geoip2.record.Location;
+import com.maxmind.geoip2.record.MaxMind;
+import com.maxmind.geoip2.record.Postal;
+import com.maxmind.geoip2.record.RepresentedCountry;
+import com.maxmind.geoip2.record.Traits;
 import org.apache.solr.client.solrj.SolrClient;
 import org.apache.solr.client.solrj.SolrQuery;
 import org.apache.solr.client.solrj.SolrServerException;
@@ -361,5 +381,82 @@ public class SolrLoggerServiceImplIT
         SolrQuery originalQuery = new SolrQuery("id:" + originalBitstream.getID().toString());
         QueryResponse originalResponse = solrStatisticsCore.getSolr().query(originalQuery);
         assertEquals("ORIGINAL bundle SHOULD be logged", 1, originalResponse.getResults().getNumFound());
+    }
+
+    /**
+     * GeoIP has a country and city, but no coordinates, for some addresses.
+     * The view must still be recorded.
+     */
+    @Test
+    public void testPostViewWithoutCoordinates() throws Exception {
+        ContentServiceFactory csf = ContentServiceFactory.getInstance();
+        MockSolrLoggerServiceImpl solrLoggerService = DSpaceServicesFactory.getInstance()
+                .getServiceManager()
+                .getServiceByName("solrLoggerService", MockSolrLoggerServiceImpl.class);
+        solrLoggerService.bitstreamService = csf.getBitstreamService();
+        solrLoggerService.contentServiceFactory = csf;
+        solrLoggerService.configurationService = DSpaceServicesFactory.getInstance().getConfigurationService();
+        solrLoggerService.clientInfoService = CoreServiceFactory.getInstance().getClientInfoService();
+        solrLoggerService.afterPropertiesSet();
+        SolrStatisticsCore solrStatisticsCore = DSpaceServicesFactory.getInstance()
+                .getServiceManager()
+                .getServiceByName(SolrStatisticsCore.class.getName(), MockSolrStatisticsCore.class);
+
+        solrStatisticsCore.getSolr().deleteByQuery("*:*");
+        solrStatisticsCore.getSolr().commit();
+
+        context.turnOffAuthorisationSystem();
+        Community community = CommunityBuilder
+                .createCommunity(context)
+                .withName("Test Community").build();
+        Collection collection = CollectionBuilder
+                .createCollection(context, community)
+                .withName("Test Collection").build();
+        Item item = ItemBuilder
+                .createItem(context, collection)
+                .withTitle("Test Item for Logging").build();
+        context.restoreAuthSystemState();
+
+        DatabaseReader originalLocationService = solrLoggerService.locationService;
+        DatabaseReader reader = mock(DatabaseReader.class);
+        when(reader.city(any(InetAddress.class))).thenReturn(cityResponseWithoutCoordinates());
+        solrLoggerService.locationService = reader;
+        try {
+            solrLoggerService.postView(item, NOT_BOT_IP, NOT_BOT_AGENT, null, eperson);
+        } finally {
+            solrLoggerService.locationService = originalLocationService;
+        }
+
+        solrStatisticsCore.getSolr().commit();
+
+        SolrQuery query = new SolrQuery("id:" + item.getID().toString());
+        QueryResponse response = solrStatisticsCore.getSolr().query(query);
+        assertEquals("The view SHOULD be logged", 1, response.getResults().getNumFound());
+        SolrDocument doc = response.getResults().get(0);
+        assertEquals("The country SHOULD be logged", "US", doc.getFirstValue("countryCode"));
+        assertNull("There is no latitude to log", doc.getFirstValue("latitude"));
+        assertNull("There is no longitude to log", doc.getFirstValue("longitude"));
+    }
+
+    /**
+     * A GeoIP CityResponse like the one from {@link MockSolrLoggerServiceImpl},
+     * but without a latitude and longitude.
+     */
+    private CityResponse cityResponseWithoutCoordinates() {
+        List<String> cityLocales = new ArrayList<>(Collections.singleton("en"));
+        Map<String, String> cityNames = new HashMap<>();
+        cityNames.put("en", "New York");
+        City city = new City(cityLocales, 1, 1, cityNames);
+
+        List<String> countryNames = new ArrayList<>(Collections.singleton("United States"));
+        Country country = new Country(countryNames, 1, 1, "US", new HashMap<>());
+
+        Location location = new Location(1, 1, null, null, 501, 1, "EST");
+
+        Postal postal = new Postal("10036", 1);
+
+        return new CityResponse(city, new Continent(), country, location, new MaxMind(), postal,
+                                country, new RepresentedCountry(), new ArrayList<>(0),
+                                new Traits());
     }
 }
