@@ -57,6 +57,7 @@ import org.springframework.hateoas.Link;
 import org.springframework.hateoas.TemplateVariable;
 import org.springframework.hateoas.TemplateVariables;
 import org.springframework.hateoas.UriTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -276,6 +277,10 @@ public class IdentifierRestRepository extends DSpaceRestRepository<IdentifierRes
             if (dso != null) {
                 // Convert and respond with a redirect to the object itself
                 DSpaceObjectRest dsor = converter.toRest(dso, utils.obtainProjection());
+                if (dsor == null) {
+                    // The converter returns null when the current user may not read the object
+                    throw new AccessDeniedException("Not authorized to read the object identified by " + id);
+                }
                 URI link = linkTo(dsor.getController(), dsor.getCategory(), dsor.getTypePlural())
                         .slash(dsor.getId()).toUri();
                 response.setStatus(HttpServletResponse.SC_FOUND);
